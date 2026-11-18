@@ -1,10 +1,15 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Cob.RecordM.Definition.Pretty
-  ( prettyDefinition, prettyField, prettyFieldDescription, fieldsTable
+  ( prettyDefinition, prettyField, prettyFieldDescription
+  , fieldsTable
+
+  -- * Utils
+  , idText
   ) where
 
 import Data.List (sortOn, transpose)
 import qualified Data.Map as M
+import Data.Maybe (listToMaybe)
 import qualified Data.Text as T
 import Data.Monoid (Last(..))
 import Lens.Micro
@@ -41,15 +46,16 @@ prettyFieldDescription :: FieldDescription -> Doc AnsiStyle
 prettyFieldDescription (FieldDesc ps) = mconcat
   [ case p of KwPart k -> annotate (color Cyan) (viaShow k); RawPart t -> pretty t | p <- ps ]
 
--- | All attributes of a field, given its parent
-prettyField :: Maybe FieldName -> Field -> Doc AnsiStyle
-prettyField p f = vsep [annotate bold (fill 12 k) <+> v | (k, v) <- rows]
+-- | All attributes of a field of the definition
+prettyField :: Definition -> Field -> Doc AnsiStyle
+prettyField d f = vsep [annotate bold (fill 12 k) <+> v | (k, v) <- rows]
   where
     fd = f ^. spec . description
+    parent = listToMaybe [p | (_, Just p, child) <- fieldRows d, fieldId child == fieldId f]
     rows =
       [ ("ID", pretty (idText (fieldId f)))
       , ("Name", pretty (fieldName f))
-      , ("Parent", maybe "-" (pretty . idText) p)
+      , ("Parent", maybe "-" (pretty . idText) parent)
       , ("Keywords", hsep (map (annotate (color Cyan) . viaShow) (knownKws fd)))
       , ("Description", pretty (descText fd))
       , ("Mandatory", yesNo (f ^. spec . isMandatory))

@@ -36,7 +36,7 @@ module Cob.RecordM.Definition
 
     -- * RecordM JSON representation
   , DefinitionId(..), definitionValue, parseDefinition
-  , descText, knownKws
+  , descText, knownKws, runFieldDescriptionParser
 
     -- ** Debugging
   , parseFieldDescription, parseKeyword, derivedKeys

@@ -1,0 +1,51 @@
+{-# LANGUAGE BlockArguments, OverloadedStrings #-}
+module Cobsh.Parser (Cmd(..), lineP) where
+
+import Data.Text (Text)
+import qualified Data.Text as T
+import Options.Applicative
+
+import Cob.RecordM.Definition
+import Cobsh.Change
+
+data Cmd = Info | Json | ShowField Text | Edits [Edit Text] | Undo
+
+lineP :: Parser (Maybe Int, Maybe Cmd)
+lineP = (,) <$> optional (option auto (short 'd' <> metavar "ID" <> help "Switch to definition ID")) <*> optional (hsubparser (mconcat
+  [ cmd "info" "Show the definition and its fields" (pure Info)
+  , cmd "json" "Print the fields as JSON, each with its subfields" (pure Json)
+  , cmd "field" "Show or modify a field" ((\r ms -> if null ms then ShowField r else Edits (map (Modify r) ms)) <$> fieldArg <*> many modP)
+  , cmd "new" "Add a field, last at the top unless placed"
+      ((\n ms p -> Edits [Put p (foldl' (flip applyMod) (simpleDefinition "" "" ^. field n) ms)]) <$> strArgument (metavar "NAME") <*> many modP <*> placeP)
+  , cmd "move" "Move a field, last at the top unless placed" ((\r p -> Edits [MoveTo r p]) <$> fieldArg <*> placeP)
+  , cmd "delete" "Delete a field and its subfields" (Edits . pure . Remove <$> fieldArg)
+  , cmd "name" "Rename the definition" (Edits . pure . SetName <$> strArgument (metavar "NAME"))
+  , cmd "desc" "Set the definition's description" (Edits . pure . SetDesc <$> strArgument (metavar "TEXT"))
+  , cmd "undo" "Revert the last change" (pure Undo)
+  ]))
+  where
+    cmd n d p = command n (info p (progDesc d))
+    fieldArg = strArgument (metavar "FIELD" <> help "Field id or name")
+
+modP :: Parser FieldMod
+modP = asum
+  [ Rename <$> strOption (long "name" <> metavar "NAME" <> help "Rename the field")
+  , AddKw <$> option keyword (long "add" <> short 'a' <> metavar "KEYWORD" <> help "Add a keyword, such as $number" <> completeWith keywords)
+  , RemoveKw <$> option keyword (long "remove" <> short 'r' <> metavar "KEYWORD" <> help "Remove a keyword" <> completeWith keywords)
+  , SetText <$> option (eitherReader (runFieldDescriptionParser . T.pack)) (long "desc" <> metavar "TEXT" <> help "Set the description following the keywords")
+  , SetMandatory <$> (flag' True (long "mandatory" <> help "Make the field mandatory") <|> flag' False (long "optional" <> help "Make the field optional"))
+  , SetDuplicable <$> (flag' True (long "duplicable" <> help "Make the field duplicable") <|> flag' False (long "single" <> help "Make the field not duplicable"))
+  ]
+  where
+    keyword = eitherReader \s -> case runFieldDescriptionParser (T.pack ('$' : dropWhile (== '$') s)) of
+      Right (FieldDesc [KwPart k]) -> Right k
+      _ -> Left ("Not a keyword: " ++ s)
+    keywords = map show [InstanceLabelKw, InstanceDescriptionKw, ReadOnlyKw, NumberKw, DateTimeKw, DateKw, TimeKw, TextKw]
+
+placeP :: Parser (Place Text)
+placeP = asum
+  [ After <$> strOption (long "after" <> metavar "FIELD" <> help "Put the field right after FIELD")
+  , Under <$> strOption (long "under" <> metavar "FIELD" <> help "Put the field first under FIELD")
+  , flag' First (long "first" <> help "Put the field first at the top")
+  , pure Last
+  ]

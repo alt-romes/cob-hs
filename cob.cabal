@@ -115,6 +115,16 @@ test-suite cob-tests
     hs-source-dirs: tests
     default-language: GHC2021
 
+test-suite cobsh-tests
+    type: exitcode-stdio-1.0
+    main-is: Cobsh.hs
+    other-modules: Sandbox
+    build-depends: base, cob, tasty, tasty-hunit, mtl, text, aeson, directory, containers, process
+    build-tool-depends: cob:cobsh
+    hs-source-dirs: tests
+    default-language: GHC2021
+    ghc-options: -Wall
+
 test-suite cob-golden
     type: exitcode-stdio-1.0
     main-is: Golden.hs
@@ -122,6 +132,16 @@ test-suite cob-golden
                    bytestring, text, filepath, containers
     hs-source-dirs: tests
     default-language: GHC2021
+
+executable cobsh
+    main-is:          Main.hs
+    build-depends:    base, cob, haskeline, text, aeson, mtl, containers, prettyprinter,
+                      prettyprinter-ansi-terminal, directory, filepath, optparse-applicative,
+                      shellwords, acts >= 0.3, groups, microlens
+    other-modules:    Cobsh.Change, Cobsh.Parser
+    hs-source-dirs:   app
+    default-language: GHC2021
+    ghc-options:      -Wall
 
 --------------------------------------------------------------------------------
 -- * Examples
