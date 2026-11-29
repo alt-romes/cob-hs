@@ -47,6 +47,7 @@ tests :: Env -> TestTree
 tests env = dependentTestGroup "cobsh" AllFinish $ map (\(n, t) -> testCase n (restoring env (t env)))
   [ ("json lists the fields with their ids",     testJson)
   , ("field modifies a field",                   testModifyField)
+  , ("--if and --always set the condition",      testCondition)
   , ("a no-op changes nothing",                  testNoop)
   , ("new places a field",                       testNew)
   , ("move reorders and nests fields",           testMove)
@@ -81,7 +82,7 @@ repl env ls = do
   pure out
 
 -- | A field as cobsh lists it, with its subfields
-data Row = Row { id :: String, name :: Text, mandatory, duplicable :: Bool, description :: Text, fields :: [Row] }
+data Row = Row { id :: String, name :: Text, mandatory, duplicable :: Bool, description :: Text, fields :: [Row], condition :: Maybe Text }
   deriving (Eq, Show, Generic)
 instance FromJSON Row
 
@@ -125,6 +126,16 @@ testModifyField env = fieldsAfter env
   , ("Backer", "$[Yes,No]", False)
   ]
 
+testCondition :: Env -> Assertion
+testCondition env = do
+  let nameCondition = (\rs -> condition (rs !! 1)) <$> listFields env
+  _ <- cobsh_ env ["field", "Name", "--if", "Kickstarter=Yes"]
+  (@?= Just "Kickstarter=Yes") =<< nameCondition
+  _ <- repl env ["field Name --always", "undo"]
+  (@?= Just "Kickstarter=Yes") =<< nameCondition
+  _ <- cobsh_ env ["field", "Name", "--always"]
+  (@?= Nothing) =<< nameCondition
+
 testNoop :: Env -> Assertion
 testNoop env = do
   before <- current env
@@ -138,7 +149,7 @@ testNew env = do
   [email, nameField, kickstarter] <- listFields env
   _ <- cobsh_ env ["new", "Notes", "--add", "text", "--under", "Email"]
   after@[Row{fields = [notes]}, _, _] <- listFields env
-  after @?= [email{fields = [Row (id notes) "Notes" False False "$text" []]}, nameField, kickstarter]
+  after @?= [email{fields = [Row (id notes) "Notes" False False "$text" [] Nothing]}, nameField, kickstarter]
 
 testMove :: Env -> Assertion
 testMove env = do

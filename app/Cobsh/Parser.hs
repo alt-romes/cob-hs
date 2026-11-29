@@ -35,6 +35,8 @@ modP = asum
   , SetText <$> option (eitherReader (runFieldDescriptionParser . T.pack)) (long "desc" <> metavar "TEXT" <> help "Set the description following the keywords")
   , SetMandatory <$> (flag' True (long "mandatory" <> help "Make the field mandatory") <|> flag' False (long "optional" <> help "Make the field optional"))
   , SetDuplicable <$> (flag' True (long "duplicable" <> help "Make the field duplicable") <|> flag' False (long "single" <> help "Make the field not duplicable"))
+  , SetCondition . Just <$> option (maybeReader (parseCondText . T.pack)) (long "if" <> metavar "COND" <> help "Show the field only when COND holds, e.g. =Yes on the parent's value")
+  , flag' (SetCondition Nothing) (long "always" <> help "Always show the field")
   ]
   where
     keyword = eitherReader \s -> case runFieldDescriptionParser (T.pack ('$' : dropWhile (== '$') s)) of

@@ -26,7 +26,7 @@ module Cob.RecordM.Definition
     -- @
   , HasFields(..), field, fieldById
   , findById, findByName, siblingsOf, allFields
-  , spec, description, isMandatory, isDuplicable
+  , spec, description, isMandatory, isDuplicable, condition
   , mandatory, notMandatory, duplicable, notDuplicable, ifCondition
   , (&), (^.), (.~), (%~), (<>~)
 
@@ -320,6 +320,9 @@ spec = lens (.fieldSpec) (\f s -> f{fieldSpec = s})
 
 description :: Lens' FieldSpec FieldDescription
 description = lens (.specDescription) (\s d -> s{specDescription = d})
+
+condition :: Lens' FieldSpec (Maybe Condition)
+condition = lens (getLast . (.specCondition)) (\s c -> s{specCondition = Last c})
 
 isMandatory, isDuplicable :: Lens' FieldSpec Bool
 isMandatory  = lens (fromMaybe False . getLast . (.specMandatory))  (\s b -> s{specMandatory = Last (Just b)})

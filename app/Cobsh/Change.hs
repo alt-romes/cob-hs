@@ -44,6 +44,7 @@ data FieldMod = Rename Text
               | SetMandatory Bool
               | SetDuplicable Bool
               | SetDescription FieldDescription
+              | SetCondition (Maybe Condition)
 
 -- | A field by its id, or the only field with this name added after this id
 data FieldRef = Id FieldName | Added Text Int
@@ -70,6 +71,7 @@ applyMod = \case
   SetMandatory b -> spec . isMandatory .~ b
   SetDuplicable b -> spec . isDuplicable .~ b
   SetDescription d -> spec . description .~ d
+  SetCondition c -> spec . condition .~ c
   where
     dropKw k (FieldDesc ps) = FieldDesc $ case break (== KwPart k) (reverse ps) of
       (after, _ : before) -> reverse before ++ dropWhile blank (reverse after)
@@ -94,6 +96,7 @@ undo d e = case e of
       RemoveKw _ -> oldDesc
       SetText _ -> oldDesc
       SetDescription _ -> oldDesc
+      SetCondition _ -> SetCondition (f ^. spec . condition)
       where oldDesc = SetDescription (f ^. spec . description)
 
     placeOf k = case reverse (takeWhile ((/= k) . fieldId) (sortOn fieldOrder (d ^.. siblingsOf k . traverse))) of

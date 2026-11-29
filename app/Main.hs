@@ -102,5 +102,6 @@ fieldsJson :: HasFields s => s -> [Value]
 fieldsJson s =
   [ object
     [ "id" .= idText (fieldId f), "name" .= fieldName f, "mandatory" .= (f ^. spec . isMandatory)
-    , "duplicable" .= (f ^. spec . isDuplicable), "description" .= descText (f ^. spec . description), "fields" .= fieldsJson f ]
+    , "duplicable" .= (f ^. spec . isDuplicable), "description" .= descText (f ^. spec . description)
+    , "condition" .= fmap condText (f ^. spec . condition), "fields" .= fieldsJson f ]
   | f <- sortOn fieldOrder (M.elems (s ^. fields)) ]

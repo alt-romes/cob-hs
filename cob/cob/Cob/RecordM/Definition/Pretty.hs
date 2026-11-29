@@ -11,7 +11,6 @@ import Data.List (sortOn, transpose)
 import qualified Data.Map as M
 import Data.Maybe (listToMaybe)
 import qualified Data.Text as T
-import Data.Monoid (Last(..))
 import Lens.Micro
 import Prettyprinter
 import Prettyprinter.Render.Terminal
@@ -36,7 +35,7 @@ fieldsTable d = vsep $
   where
     header = ["ID", "Name", "Flags", "If"]
     rows =
-      [ ([idText (fieldId f), replicate (2 * n) ' ' ++ T.unpack (fieldName f), flags f, maybe "" (T.unpack . condText) (condition f)], f)
+      [ ([idText (fieldId f), replicate (2 * n) ' ' ++ T.unpack (fieldName f), flags f, maybe "" (T.unpack . condText) (f ^. spec . condition)], f)
       | (n, _, f) <- fieldRows d ]
     widths = map (maximum . map length) (transpose (header : map fst rows))
     cells = hsep . zipWith (\w s -> pretty (s ++ replicate (w - length s) ' ')) widths
@@ -60,7 +59,7 @@ prettyField d f = vsep [annotate bold (fill 12 k) <+> v | (k, v) <- rows]
       , ("Description", pretty (descText fd))
       , ("Mandatory", yesNo (f ^. spec . isMandatory))
       , ("Duplicable", yesNo (f ^. spec . isDuplicable))
-      , ("Condition", maybe "-" (pretty . condText) (condition f))
+      , ("Condition", maybe "-" (pretty . condText) (f ^. spec . condition))
       , ("Order", pretty (fieldOrder f))
       , ("Subfields", hsep [pretty (idText (fieldId s)) <+> viaShow (fieldName s) | s <- sortOn fieldOrder (M.elems (fieldFields f))])
       ]
@@ -76,9 +75,6 @@ fieldRows = go 0 Nothing . defFieldDefinitions
 idText :: FieldName -> String
 idText (ExistingField i) = show i
 idText (NewField _) = "new"
-
-condition :: Field -> Maybe Condition
-condition f = getLast (specCondition (fieldSpec f))
 
 yesNo :: Bool -> Doc ann
 yesNo b = if b then "yes" else "no"
