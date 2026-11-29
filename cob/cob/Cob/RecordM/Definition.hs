@@ -24,8 +24,9 @@ module Cob.RecordM.Definition
     --   & field "Details" . field "Note" . spec <>~ text
     --   & fieldById (ExistingField 42) .~ Nothing
     -- @
-  , HasFields(..), field, fieldById, findById, findByName, siblingsOf, spec
-  , description, isMandatory, isDuplicable
+  , HasFields(..), field, fieldById
+  , findById, findByName, siblingsOf, allFields
+  , spec, description, isMandatory, isDuplicable
   , mandatory, notMandatory, duplicable, notDuplicable, ifCondition
   , (&), (^.), (.~), (%~), (<>~)
 
@@ -341,6 +342,10 @@ siblingsOf :: HasFields s => FieldName -> Traversal' s (Map FieldName Field)
 siblingsOf k f s
   | M.member k (s ^. fields) = fields f s
   | otherwise = (fields . traverse . siblingsOf k) f s
+
+-- | Fold over every field, recursively
+allFields :: HasFields s => SimpleFold s Field
+allFields f = fields (traverse (\sub -> f sub *> allFields f sub))
 
 --------------------------------------------------------------------------------
 -- * RecordM JSON representation

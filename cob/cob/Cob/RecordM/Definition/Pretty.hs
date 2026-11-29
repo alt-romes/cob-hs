@@ -32,7 +32,7 @@ fieldsTable d = vsep $
     header = ["ID", "Name", "Flags", "If"]
     rows =
       [ ([idText (fieldId f), replicate (2 * n) ' ' ++ T.unpack (fieldName f), flags f, maybe "" (T.unpack . condText) (condition f)], f)
-      | (n, _, f) <- allFields d ]
+      | (n, _, f) <- fieldRows d ]
     widths = map (maximum . map length) (transpose (header : map fst rows))
     cells = hsep . zipWith (\w s -> pretty (s ++ replicate (w - length s) ' ')) widths
     flags f = [if f ^. spec . isMandatory then 'M' else ' ', if f ^. spec . isDuplicable then 'D' else ' ']
@@ -60,8 +60,8 @@ prettyField p f = vsep [annotate bold (fill 12 k) <+> v | (k, v) <- rows]
       ]
 
 -- | Every field with its depth and parent, subfields right after their parent
-allFields :: Definition -> [(Int, Maybe FieldName, Field)]
-allFields = go 0 Nothing . defFieldDefinitions
+fieldRows :: Definition -> [(Int, Maybe FieldName, Field)]
+fieldRows = go 0 Nothing . defFieldDefinitions
   where
     go n p fs = concat
       [ (n, p, f) : go (n + 1) (Just (fieldId f)) (fieldFields f)
