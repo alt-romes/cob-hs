@@ -104,7 +104,7 @@ data Field
       --
       -- New fields get the next order id available.
     }
-    deriving Show
+    deriving (Eq, Show)
 
 -- | Monoidal specification of a RecordM field.
 --
@@ -117,7 +117,7 @@ data FieldSpec = FieldSpec
   , specCondition   :: Last Condition
     -- ^ Shown only when the condition holds
   }
-  deriving Show
+  deriving (Eq, Show)
   deriving Generic
   deriving (Semigroup, Monoid) via Generically FieldSpec
 
@@ -126,7 +126,9 @@ instance IsString FieldSpec where fromString s = mempty{specDescription = fromSt
 -- | The description keeps its parts in order, whitespace included, so that
 -- 'descText' gives back exactly the text it was parsed from.
 newtype FieldDescription = FieldDesc [DescPart]
+  deriving Eq
 data DescPart = KwPart Keyword | RawPart Text
+  deriving Eq
 
 instance IsString  FieldDescription where fromString = either error id . runFieldDescriptionParser . T.pack
 instance Show      FieldDescription where show = unpack . descText
@@ -192,6 +194,7 @@ data Keyword
   | ReferencesKw { referencesKwDefName :: Text
                  , referencesKwFieldName :: Text
                  }
+  deriving Eq
 
 instance IsString Keyword where fromString = RawKw . fromString
 instance Show     Keyword where show = unpack . kwText

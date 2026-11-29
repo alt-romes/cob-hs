@@ -19,7 +19,7 @@ data Condition = Condition
     -- ^ The original source text, used for exact printing.
     -- 'Nothing' when there's no original text for this condition.
   }
-  deriving Show
+  deriving (Eq, Show)
 
 -- | @&&@ binds tighter than @||@
 data CondExpr
