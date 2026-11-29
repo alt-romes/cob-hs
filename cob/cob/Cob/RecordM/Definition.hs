@@ -24,7 +24,7 @@ module Cob.RecordM.Definition
     --   & field "Details" . field "Note" . spec <>~ text
     --   & fieldById (ExistingField 42) .~ Nothing
     -- @
-  , HasFields(..), field, fieldById, findById, findByName, spec
+  , HasFields(..), field, fieldById, findById, findByName, siblingsOf, spec
   , description, isMandatory, isDuplicable
   , mandatory, notMandatory, duplicable, notDuplicable, ifCondition
   , (&), (^.), (.~), (%~), (<>~)
@@ -335,6 +335,12 @@ findById k f = fields (M.traverseWithKey (\key sub -> if key == k then f sub els
 -- inside a field with that name
 findByName :: HasFields s => Text -> Traversal' s Field
 findByName n f = fields (traverse (\sub -> if sub.fieldName == n then f sub else findByName n f sub))
+
+-- | Affine traversal to the siblings of the given field, inclusively, recursing into sub-fields.
+siblingsOf :: HasFields s => FieldName -> Traversal' s (Map FieldName Field)
+siblingsOf k f s
+  | M.member k (s ^. fields) = fields f s
+  | otherwise = (fields . traverse . siblingsOf k) f s
 
 --------------------------------------------------------------------------------
 -- * RecordM JSON representation
