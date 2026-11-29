@@ -24,7 +24,7 @@ module Cob.RecordM.Definition
     --   & field "Details" . field "Note" . spec <>~ text
     --   & fieldById (ExistingField 42) .~ Nothing
     -- @
-  , HasFields(..), field, fieldById, spec
+  , HasFields(..), field, fieldById, findById, findByName, spec
   , description, isMandatory, isDuplicable
   , mandatory, notMandatory, duplicable, notDuplicable, ifCondition
   , (&), (^.), (.~), (%~), (<>~)
@@ -270,7 +270,8 @@ instance HasFields Definition where
 instance HasFields Field where
   fields = lens (.fieldFields) (\f fs -> f{fieldFields = fs})
 
--- | The field with this id, if any. Setting 'Nothing' removes it.
+-- | The field with this id amongst these fields, if any. Setting 'Nothing'
+-- removes it. Use 'findById' for a field at any depth.
 fieldById :: HasFields s => FieldName -> Lens' s (Maybe Field)
 fieldById k = fields . lens (M.lookup k) (\fs mf -> M.alter (const mf) k fs)
 
@@ -322,6 +323,18 @@ description = lens (.specDescription) (\s d -> s{specDescription = d})
 isMandatory, isDuplicable :: Lens' FieldSpec Bool
 isMandatory  = lens (fromMaybe False . getLast . (.specMandatory))  (\s b -> s{specMandatory = Last (Just b)})
 isDuplicable = lens (fromMaybe False . getLast . (.specDuplicable)) (\s b -> s{specDuplicable = Last (Just b)})
+
+-- ** Traversals
+
+-- | Affine traversal finding at most one field by the given ID recursively
+-- (i.e. across sub-fields) in the definition.
+findById :: HasFields s => FieldName -> Traversal' s Field
+findById k f = fields (M.traverseWithKey (\key sub -> if key == k then f sub else findById k f sub))
+
+-- | Traversal over all fields with the given name, recursively, except those
+-- inside a field with that name
+findByName :: HasFields s => Text -> Traversal' s Field
+findByName n f = fields (traverse (\sub -> if sub.fieldName == n then f sub else findByName n f sub))
 
 --------------------------------------------------------------------------------
 -- * RecordM JSON representation
