@@ -189,5 +189,6 @@ testUndo env = do
 
 testUndoDelete :: Env -> Assertion
 testUndoDelete env = do
-  _ <- repl env ["delete Kickstarter", "yes", "undo"]
+  out <- repl env ["delete Kickstarter", "yes", "undo"]
+  contains out "Warning: recreating Kickstarter"
   fieldsAfter env [] sbClientFields

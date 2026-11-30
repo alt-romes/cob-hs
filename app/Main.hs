@@ -66,7 +66,12 @@ main = do
             pure (prettyDefinition d')
         Undo -> readIORef history >>= \case
           [] -> fail "Nothing to undo"
-          (i, c) : earlier -> writeIORef history earlier >> prettyDefinition <$> cob (updDefinition i (invert c •))
+          (i, c@(Change ces)) : earlier -> do
+            let recreated = [fieldName f | (Remove _, Put _ f) <- ces]
+            unless (null recreated) $ putStrLn $ "Warning: recreating " ++ T.unpack (T.intercalate ", " recreated)
+              ++ " from the old specification as new fields with new ids, since RecordM can't restore deleted fields"
+            writeIORef history earlier
+            prettyDefinition <$> cob (updDefinition i (invert c •))
 
       run (i, c) = do
         forM_ i (writeIORef active . Just . DefId)
