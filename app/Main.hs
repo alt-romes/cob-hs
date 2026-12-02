@@ -31,18 +31,22 @@ import Cob.RecordM.Definition.Pretty
 import Cobsh.Change
 import Cobsh.Parser
 
-data Config = Config { host :: String, token :: String }
+data Config = Config { host :: Maybe String, token :: String }
   deriving (Generic, FromJSON)
 
 main :: IO ()
 main = do
-  (cfg, line) <- customExecParser (prefs disambiguate) $ info ((,) <$> optional (strOption (short 'c' <> metavar "FILE" <> help "Configuration with the host and token (default: ~/.config/cobsh/config.json)")) <*> lineP <**> helper)
+  (cfg, server, line) <- customExecParser (prefs disambiguate) $ info ((,,)
+      <$> optional (strOption (short 'c' <> metavar "FILE" <> help "Configuration with the host and token (default: ~/.config/cobsh/config.json)"))
+      <*> optional (strOption (short 's' <> metavar "HOST" <> help "The server, instead of the host in the configuration"))
+      <*> lineP <**> helper)
     (progDesc "Edit RecordM definitions; without a command, start a shell")
   Config{host, token} <- either fail pure =<< eitherDecodeFileStrict' =<< maybe (getXdgDirectory XdgConfig ("cobsh" </> "config.json")) pure cfg
+  server' <- maybe (fail "No server: use -s HOST or set the host in the configuration") pure (server <|> host)
   color <- hIsTerminalDevice stdout
   active <- newIORef Nothing
   history <- newIORef []
-  withSession host token \s -> do
+  withSession server' token \s -> do
     let
       cob m = runReaderT m s{verbosity = WARN}
       current = maybe (fail "No active definition: use `-d ID` first") pure =<< readIORef active

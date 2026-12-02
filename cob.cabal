@@ -119,7 +119,7 @@ test-suite cobsh-tests
     type: exitcode-stdio-1.0
     main-is: Cobsh.hs
     other-modules: Sandbox
-    build-depends: base, cob, tasty, tasty-hunit, mtl, text, aeson, directory, containers, process
+    build-depends: base, cob, tasty, tasty-hunit, mtl, text, aeson, directory, filepath, containers, process
     build-tool-depends: cob:cobsh
     hs-source-dirs: tests
     default-language: GHC2021

@@ -6,13 +6,15 @@ module Main (main) where
 import Prelude hiding (id)
 import Control.Exception (finally)
 import Control.Monad.Reader (runReaderT)
-import Data.Aeson (FromJSON, eitherDecode)
+import Data.Aeson (FromJSON, eitherDecode, encodeFile, object, (.=))
 import Data.List (isInfixOf)
 import Data.Text (Text)
 import qualified Data.Text.Lazy as TL
 import Data.Text.Lazy.Encoding (encodeUtf8)
 import GHC.Generics (Generic)
+import System.Directory (getTemporaryDirectory, removeFile)
 import System.Exit (ExitCode(..))
+import System.FilePath ((</>))
 import System.IO (hPutStrLn, stderr)
 import System.Process (readProcessWithExitCode)
 
@@ -26,7 +28,8 @@ import Cob.RecordM.Definition (Definition(..), DefinitionId(..))
 import Sandbox
 
 data Env = Env
-  { envConfig  :: FilePath
+  { envTest    :: TestConfig
+  , envConfig  :: FilePath
   , envSession :: CobSession
   , envDefId   :: DefinitionId
   }
@@ -39,7 +42,7 @@ main = do
       hPutStrLn stderr $ "[cobsh-tests] No usable config at " <> path <> ": " <> err <> ". Skipping."
       defaultMain (testGroup "cobsh (skipped: no config)" [])
     Right cfg -> withSession (host cfg) (token cfg) $ \s -> do
-      let env = Env path s{logger = \_ -> pure ()} (DefId (definitionId cfg))
+      let env = Env cfg path s{logger = \_ -> pure ()} (DefId (definitionId cfg))
       setupDefinition (envSession env) (envDefId env)
       defaultMain (tests env)
 
@@ -55,6 +58,7 @@ tests env = dependentTestGroup "cobsh" AllFinish $ map (\(n, t) -> testCase n (r
   , ("delete asks first",                        testDelete)
   , ("undo reverts changes in reverse order",    testUndo)
   , ("undo restores a deleted field",            testUndoDelete)
+  , ("-s overrides the configuration's host",    testServer)
   ]
 
 --------------------------------------------------------------------------------
@@ -192,3 +196,17 @@ testUndoDelete env = do
   out <- repl env ["delete Kickstarter", "yes", "undo"]
   contains out "Warning: recreating Kickstarter"
   fieldsAfter env [] sbClientFields
+
+testServer :: Env -> Assertion
+testServer env = do
+  tmp <- getTemporaryDirectory
+  let cfg = tmp </> "cobsh-test-no-host.json"
+      args = ["-c", cfg, "-d", show (envDefId env), "info"]
+  encodeFile cfg (object ["token" .= token (envTest env)])
+  flip finally (removeFile cfg) $ do
+    (code, _, err) <- readProcessWithExitCode "cobsh" args ""
+    code @?= ExitFailure 1
+    contains err "No server"
+    (code', out, err') <- readProcessWithExitCode "cobsh" (["-s", host (envTest env)] ++ args) ""
+    assertEqual err' ExitSuccess code'
+    contains out "TEST Sandbox Clients"
