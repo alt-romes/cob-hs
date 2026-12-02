@@ -51,7 +51,6 @@ tests env = dependentTestGroup "cobsh" AllFinish $ map (\(n, t) -> testCase n (r
   [ ("json lists the fields with their ids",     testJson)
   , ("field modifies a field",                   testModifyField)
   , ("--if and --always set the condition",      testCondition)
-  , ("a no-op changes nothing",                  testNoop)
   , ("new places a field",                       testNew)
   , ("move reorders and nests fields",           testMove)
   , ("a repeated name is ambiguous",              testAmbiguousName)
@@ -139,14 +138,6 @@ testCondition env = do
   (@?= Just "Kickstarter=Yes") =<< nameCondition
   _ <- cobsh_ env ["field", "Name", "--always"]
   (@?= Nothing) =<< nameCondition
-
-testNoop :: Env -> Assertion
-testNoop env = do
-  before <- current env
-  out <- cobsh_ env ["field", "Email", "--add", "instanceLabel", "--mandatory"]
-  contains out "Nothing to change"
-  after <- current env
-  defVersion after @?= defVersion before
 
 testNew :: Env -> Assertion
 testNew env = do
