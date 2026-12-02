@@ -7,12 +7,14 @@ import Control.Monad.Reader (liftIO, runReaderT)
 import Data.Act
 import Data.Aeson (FromJSON, Value, eitherDecodeFileStrict', object, (.=))
 import Data.Aeson.Text (encodeToLazyText)
+import Data.Char (toLower)
 import Data.Group
 import Data.IORef
-import Data.List (sortOn)
+import Data.List (isPrefixOf, nub, sortOn)
 import qualified Data.Map as M
 import qualified Data.Text as T
 import GHC.Generics (Generic)
+import Lens.Micro ((^..))
 import Options.Applicative
 import Prettyprinter (defaultLayoutOptions, hardline, layoutPretty, pretty, unAnnotate)
 import Prettyprinter.Render.Terminal (renderStrict)
@@ -39,7 +41,7 @@ main = do
   (cfg, server, line) <- customExecParser (prefs disambiguate) $ info ((,,)
       <$> optional (strOption (short 'c' <> metavar "FILE" <> help "Configuration with the host and token (default: ~/.config/cobsh/config.json)"))
       <*> optional (strOption (short 's' <> metavar "HOST" <> help "The server, instead of the host in the configuration"))
-      <*> lineP <**> helper)
+      <*> lineP mempty <**> helper)
     (progDesc "Edit RecordM definitions; without a command, start a shell")
   Config{host, token} <- either fail pure =<< eitherDecodeFileStrict' =<< maybe (getXdgDirectory XdgConfig ("cobsh" </> "config.json")) pure cfg
   server' <- maybe (fail "No server: use -s HOST or set the host in the configuration") pure (server <|> host)
@@ -50,6 +52,9 @@ main = do
     let
       cob m = runReaderT m s{verbosity = WARN}
       current = maybe (fail "No active definition: use `-d ID` first") pure =<< readIORef active
+
+      fieldNames = mkCompleter \w -> handle (\(_ :: SomeException) -> pure []) $
+        nub . filter (isPrefixOf (map toLower w) . map toLower) . map (T.unpack . fieldName) . (^.. allFields) <$> (cob . getDefinition =<< current)
 
       runCmd = \case
         Info -> prettyDefinition <$> (cob . getDefinition =<< current)
@@ -84,7 +89,7 @@ main = do
       report e = hPutStrLn stderr (maybe (displayException e) ioeGetErrorString (fromException e))
 
       shell = handleInterrupt shell $ withInterrupt $ getInputLine "cobsh> " >>= mapM_ \l -> unless (l `elem` ["quit", "exit"]) do
-        liftIO $ handle report case parse . (\ws -> if ws == ["help"] then ["--help"] else ws) <$> ShellWords.parse l of
+        liftIO $ handle report case parse mempty . (\ws -> if ws == ["help"] then ["--help"] else ws) <$> ShellWords.parse l of
           Left e -> fail e
           Right (Success x) -> run x
           Right (Failure f) -> putStrLn (fst (renderFailure f "cobsh"))
@@ -92,16 +97,17 @@ main = do
         shell
 
     case line of
-      (Nothing, Nothing) -> runInputT (setComplete completion defaultSettings) shell
+      (Nothing, Nothing) -> runInputT (setComplete (completion fieldNames) defaultSettings) shell
       _ -> run line `catch` \e -> report e >> exitFailure
 
-parse :: [String] -> ParserResult (Maybe Int, Maybe Cmd)
-parse = execParserPure (prefs disambiguate) (info (lineP <**> helper) mempty)
+parse :: Completer -> [String] -> ParserResult (Maybe Int, Maybe Cmd)
+parse fieldC = execParserPure (prefs disambiguate) (info (lineP fieldC <**> helper) mempty)
 
-completion :: CompletionFunc IO
-completion = completeWordWithPrev Nothing " \t" \prev w -> do
-  let ws = "cobsh" : either (const (words (reverse prev))) id (ShellWords.parse (reverse prev)) ++ [w]
-  case parse (["--bash-completion-index", show (length ws - 1)] ++ concatMap (\x -> ["--bash-completion-word", x]) ws) of
+-- | Words are separated by unescaped blanks, as in the shell
+completion :: Completer -> CompletionFunc IO
+completion fieldC = completeWordWithPrev (Just '\\') " \t" \prev w -> do
+  let ws = "cobsh" : either (const (words (reverse prev))) id (ShellWords.parse (reverse prev)) ++ [either (const w) concat (ShellWords.parse w)]
+  case parse fieldC (["--bash-completion-index", show (length ws - 1)] ++ concatMap (\x -> ["--bash-completion-word", x]) ws) of
     CompletionInvoked c -> map simpleCompletion . lines <$> execCompletion c "cobsh"
     _ -> pure []
 
