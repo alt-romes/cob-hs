@@ -57,6 +57,12 @@ tests env = dependentTestGroup "cobsh" AllFinish $ map (\(n, t) -> testCase n (r
   , ("delete asks first",                        testDelete)
   , ("undo reverts changes in reverse order",    testUndo)
   , ("undo restores a deleted field",            testUndoDelete)
+  , ("commit makes a transaction at once",       testCommit)
+  , ("commit asks first",                        testCommitDeclined)
+  , ("abort discards a transaction",             testAbort)
+  , ("a mistake stops the transaction",          testMistake)
+  , ("undo in a transaction",                    testUndoInTransaction)
+  , ("undo reverts a committed transaction",     testUndoCommit)
   , ("-s overrides the configuration's host",    testServer)
   ]
 
@@ -201,3 +207,61 @@ testServer env = do
     (code', out, err') <- readProcessWithExitCode "cobsh" (["-s", host (envTest env)] ++ args) ""
     assertEqual err' ExitSuccess code'
     contains out "TEST Sandbox Clients"
+
+testCommit :: Env -> Assertion
+testCommit env = do
+  before <- current env
+  [email, nameField, kickstarter] <- listFields env
+  out <- repl env ["begin", "new Extra --add text --under Email", "field Extra --mandatory", "move Kickstarter --first", "info", "commit", "yes"]
+  contains out "  new Extra --add text --under Email\n  field Extra --mandatory\n  move Kickstarter --first\nCommit these changes?"
+  after <- current env
+  defVersion after @?= (+ 1) <$> defVersion before
+  rs@[_, Row{fields = [extra]}, _] <- listFields env
+  rs @?= [kickstarter, email{fields = [Row (id extra) "Extra" True False "$text" [] Nothing]}, nameField]
+
+testAbort :: Env -> Assertion
+testAbort env = do
+  before <- current env
+  out <- repl env ["begin", "new Extra", "delete Kickstarter", "yes", "abort"]
+  contains out "Discarded 2 changes"
+  after <- current env
+  defVersion after @?= defVersion before
+  describeFields after @?= sbClientFields
+
+testUndoInTransaction :: Env -> Assertion
+testUndoInTransaction env = do
+  _ <- repl env ["begin", "new Extra", "name Renamed", "undo", "commit", "yes"]
+  d <- current env
+  defName d @?= "TEST Sandbox Clients"
+  describeFields d @?= sbClientFields ++ [("Extra", "", False)]
+
+testUndoCommit :: Env -> Assertion
+testUndoCommit env = do
+  let state = (,) <$> (defName <$> current env) <*> listFields env
+  before <- state
+  _ <- repl env
+    [ "begin", "new Extra", "field Extra --mandatory", "new Street --under Extra", "field Name --add number"
+    , "name Renamed", "commit", "yes", "undo" ]
+  after <- state
+  after @?= before
+
+testCommitDeclined :: Env -> Assertion
+testCommitDeclined env = do
+  before <- current env
+  out <- repl env ["begin", "new Extra", "commit", "no", "field Extra --mandatory", "commit", "no", "abort"]
+  mapM_ (contains out) ["Not committed", "  new Extra\n  field Extra --mandatory\nCommit these changes?", "Discarded 2 changes"]
+  after <- current env
+  defVersion after @?= defVersion before
+
+testMistake :: Env -> Assertion
+testMistake env = do
+  before <- current env
+  let script ls = readProcessWithExitCode "cobsh" ["-c", envConfig env] (unlines (("-d " ++ show (envDefId env)) : ls))
+  (code, _, err) <- script ["begin", "new Extra", "field Nope --mandatory", "commit", "yes"]
+  code @?= ExitFailure 1
+  contains err "No field \"Nope\""
+  (code', _, err') <- script ["begin", "new Extra", "fiedl Extra --mandatory", "commit", "yes"]
+  code' @?= ExitFailure 1
+  contains err' "fiedl"
+  after <- current env
+  defVersion after @?= defVersion before

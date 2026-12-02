@@ -8,7 +8,7 @@ import Options.Applicative
 import Cob.RecordM.Definition
 import Cobsh.Change
 
-data Cmd = Info | Json | ShowField Text | Edits [Edit Text] | Undo
+data Cmd = Info | Json | ShowField Text | Edits [Edit Text] | Undo | Begin | Commit | Abort
 
 -- | With this completer for the names of fields
 lineP :: Completer -> Parser (Maybe Int, Maybe Cmd)
@@ -23,6 +23,9 @@ lineP fieldC = (,) <$> optional (option auto (short 'd' <> metavar "ID" <> help 
   , cmd "name" "Rename the definition" (Edits . pure . SetName <$> strArgument (metavar "NAME"))
   , cmd "desc" "Set the definition's description" (Edits . pure . SetDesc <$> strArgument (metavar "TEXT"))
   , cmd "undo" "Revert the last change" (pure Undo)
+  , cmd "begin" "Start a transaction: its changes are made at once on `commit`" (pure Begin)
+  , cmd "commit" "Make the changes of the transaction" (pure Commit)
+  , cmd "abort" "Discard the changes of the transaction" (pure Abort)
   ]))
   where
     cmd n d p = command n (info p (progDesc d))
